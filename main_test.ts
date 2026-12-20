@@ -11,7 +11,12 @@ import {
   planApprovals,
   runWatchLoop,
 } from "./execute.ts";
-import { dashboardPort, handler, startService } from "./main.ts";
+import {
+  dashboardPort,
+  handler,
+  startReadOnlyService,
+  startService,
+} from "./main.ts";
 import {
   assertFreshBlock,
   PERMIT2,
@@ -132,6 +137,58 @@ Deno.test("serves the local monitoring dashboard", async () => {
   const res = await handler(new Request("http://localhost/"));
   assertEquals(res.headers.get("content-type"), "text/html; charset=utf-8");
   assertEquals((await res.text()).includes("Mynter Rebate Monitor"), true);
+});
+
+Deno.test("read-only dashboard reports that execution is disabled", async () => {
+  const res = await handler(
+    new Request("http://localhost/"),
+    () => Promise.resolve(snapshot),
+    () => "Solo lectura: ejecutor desactivado.",
+    true,
+  );
+  const html = await res.text();
+  assertEquals(
+    html.includes("Modo solo lectura: no se firman ni envían transacciones."),
+    true,
+  );
+  assertEquals(html.includes("Modo de envío</span><span>Desactivado"), true);
+  assertEquals(
+    html.includes(
+      "El ejecutor puede enviar swaps y aprobaciones automáticamente.",
+    ),
+    false,
+  );
+  const api = await handler(
+    new Request("http://localhost/api/opportunity"),
+    () => Promise.resolve(snapshot),
+    () => "Solo lectura: ejecutor desactivado.",
+    true,
+  );
+  assertEquals(
+    (await api.json()).execution.status,
+    "Solo lectura: ejecutor desactivado.",
+  );
+});
+
+Deno.test("read-only service serves snapshots and stops without a watcher", async () => {
+  const listener = Deno.listen({ hostname: "127.0.0.1", port: 0 });
+  const port = listener.addr.port;
+  listener.close();
+  const controller = new AbortController();
+  const service = startReadOnlyService(
+    port,
+    controller,
+    (req) =>
+      handler(req, () => Promise.resolve(snapshot), () => "Solo lectura", true),
+  );
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/api/opportunity`);
+    assertEquals(response.status, 200);
+    assertEquals((await response.json()).execution.status, "Solo lectura");
+  } finally {
+    controller.abort();
+    await service;
+  }
 });
 
 Deno.test("presents a qualifying on-chain snapshot without losing integer precision", async () => {

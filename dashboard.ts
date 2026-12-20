@@ -1,4 +1,5 @@
-export const page = `<!doctype html>
+export function dashboardPage(readOnly: boolean): string {
+  return `<!doctype html>
 <html lang="es">
 <head>
   <meta charset="utf-8">
@@ -190,16 +191,24 @@ export const page = `<!doctype html>
             <div class="snapshot-item"><span class="metadata-label">Dirección seleccionada</span><span class="metadata-value" id="direction">—</span></div>
           </div>
         </section>
-        <div class="risk"><span class="risk-icon" aria-hidden="true">ⓘ</span><p><strong>Una señal no es una ganancia.</strong> El ejecutor puede enviar swaps y aprobaciones automáticamente. El spread no incluye gas ni garantiza un rebate; una operación puede resultar en pérdida.</p></div>
+        <div class="risk"><span class="risk-icon" aria-hidden="true">ⓘ</span><p><strong>Una señal no es una ganancia.</strong> ${
+    readOnly
+      ? "Modo solo lectura: no se firman ni envían transacciones."
+      : "El ejecutor puede enviar swaps y aprobaciones automáticamente."
+  } El spread no incluye gas ni garantiza un rebate; una operación puede resultar en pérdida.</p></div>
       </div>
       <aside class="stack" aria-label="Estado del ejecutor e información">
         <section class="panel" aria-labelledby="executor-title">
           <div class="panel-head"><div class="panel-title"><span class="section-index">03 /</span><h2 id="executor-title" style="font:inherit;margin:0">Ejecutor</h2></div></div>
           <div class="aside-body">
-            <div class="executor-heading"><div class="executor-icon" aria-hidden="true">⌁</div><div><div class="executor-name">Monitor automático</div><div class="executor-sub">Estado informado por el proceso</div></div></div>
+            <div class="executor-heading"><div class="executor-icon" aria-hidden="true">⌁</div><div><div class="executor-name">${
+    readOnly ? "Solo lectura" : "Monitor automático"
+  }</div><div class="executor-sub">Estado informado por el proceso</div></div></div>
             <div class="status-box" id="executor-box" role="status"><div class="status-label">Estado actual</div><div class="status-text" id="execution">Esperando información del ejecutor.</div><div class="status-code" id="execution-code"></div></div>
             <div class="detail-list">
-              <div class="detail-row"><span>Modo de envío</span><span>Flashbots privado</span></div>
+              <div class="detail-row"><span>Modo de envío</span><span>${
+    readOnly ? "Desactivado" : "Flashbots privado"
+  }</span></div>
               <div class="detail-row"><span>Tipo de operación</span><span>Exact input</span></div>
               <div class="detail-row"><span>Entrada por intento</span><span>1 unidad base</span></div>
               <div class="detail-row"><span>Actualización</span><span>Cada 10 segundos</span></div>
@@ -284,3 +293,4 @@ export const page = `<!doctype html>
   </script>
 </body>
 </html>`;
+}

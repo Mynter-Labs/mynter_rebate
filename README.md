@@ -6,30 +6,54 @@ requiera tu proveedor RPC.
 
 ## Inicio
 
-Necesitas Deno 2, una wallet con ETH para gas y un RPC que permita lecturas y
-simulación en Ethereum Mainnet. Las transacciones se envían mediante el relay
-privado de Flashbots, que no requiere una API key adicional.
+Necesitas Deno 2 y un RPC de Ethereum Mainnet. Para ejecutar también necesitas
+una wallet con ETH para gas y un RPC que permita simulaciones. Las transacciones
+se envían mediante el relay privado de Flashbots, sin API key adicional.
 
-1. Copia `.env.example` a `.env`.
-2. Configura únicamente `RPC_URL` y `PRIVATE_KEY` en `.env`. La clave debe
-   comenzar por `0x`. No compartas ese archivo ni pegues la clave en el chat.
-3. Ejecuta:
+1. Clona el proyecto o reutiliza tu copia existente y verifica `deno --version`.
+2. Si aún no tienes `.env`, copia `.env.example` a `.env`. Configura `RPC_URL`
+   localmente; para solo lectura no necesitas una clave. No compartas la URL si
+   contiene credenciales.
+3. Inicia el dashboard en **solo lectura**:
 
    ```sh
-   deno task start
+   deno task monitor
    ```
 
 4. Abre <http://127.0.0.1:8787>. Detén el proceso con Ctrl+C.
 
-Si el puerto 8787 está ocupado, puedes añadir `PORT=8788` en `.env` y abrir
-<http://127.0.0.1:8788>. El monitor no inicia si el panel no puede abrirse. El
-panel muestra el spread por dirección, el último bloque consultado y el estado
-del ejecutor; las lecturas se actualizan cada 10 segundos.
+Este modo no carga el ejecutor, no requiere permisos para leer `PRIVATE_KEY` ni
+para escribir el bloqueo, y no firma ni envía transacciones. El panel muestra el
+spread por dirección y el último bloque consultado; las lecturas se actualizan
+cada 10 segundos. Un spread de cero o inferior a 10 bps puede ser normal; no
+significa necesariamente que los datos sean incorrectos. Una señal favorable
+tampoco garantiza beneficio.
 
-**Al iniciar se autorizan envíos reales automáticos**, incluidas aprobaciones
-limitadas cuando sean necesarias. Usa una wallet dedicada: cada intento puede
-gastar gas y una simulación no garantiza beneficio. El programa imprime hashes
-de transacción, nunca la clave ni la URL del RPC.
+Si el puerto 8787 está ocupado, añade `PORT=8788` en `.env` y abre
+<http://127.0.0.1:8788>. El monitor no inicia si el panel no puede abrirse. Ante
+un RPC incorrecto o datos no disponibles, comprueba localmente la URL, la red
+Ethereum Mainnet y la disponibilidad del proveedor. No publiques la URL ni sus
+credenciales.
+
+## Ejecución real
+
+Antes de ejecutar, revisa los límites en `execute.ts`: 50 bps de slippage, 0,001
+ETH de gas por intento incluyendo aprobaciones, beneficio neto estimado mínimo
+de 1 wei, deadline de 120 segundos y variación máxima de spread de 10 bps. Si
+cambió el código, revisa sus valores actuales. Elige una wallet dedicada con
+saldo suficiente y configura `PRIVATE_KEY` localmente en `.env` (con prefijo
+`0x`). Nunca compartas la clave ni el archivo.
+
+**Solo con autorización explícita**, detén el modo de lectura e inicia:
+
+```sh
+deno task start
+```
+
+Este comando activa envíos reales automáticos, incluidas aprobaciones limitadas,
+sin confirmación individual. Cada intento puede gastar gas, incluso si después
+no se envía el swap. Una simulación no garantiza beneficio. Detén el proceso con
+Ctrl+C. El programa imprime hashes de transacción, no la clave ni la URL.
 
 ## Funcionamiento
 
@@ -57,9 +81,8 @@ envío utiliza `viem` 2.47.10 y `@uniswap/v4-sdk` 2.5.0 con Universal Router
 v2.1.1. Verifica los despliegues antes de usar fondos reales. Cada transacción
 se firma localmente, se simula con `eth_callBundle` y se envía con
 `eth_sendBundle` al relay `https://relay.flashbots.net`, para el siguiente
-bloque. No hay envío de respaldo al mempool público.
-El relay puede observar la transacción y no garantiza su inclusión ni su
-rentabilidad.
+bloque. No hay envío de respaldo al mempool público. El relay puede observar la
+transacción y no garantiza su inclusión ni su rentabilidad.
 
 El monitor espera dos confirmaciones, muestra el coste de gas y clasifica el
 evento Donate. También muestra diferencias de saldo entre bloques, que pueden
