@@ -57,8 +57,7 @@ envío utiliza `viem` 2.47.10 y `@uniswap/v4-sdk` 2.5.0 con Universal Router
 v2.1.1. Verifica los despliegues antes de usar fondos reales. Cada transacción
 se firma localmente, se simula con `eth_callBundle` y se envía con
 `eth_sendBundle` al relay `https://relay.flashbots.net`, para el siguiente
-bloque. El relay se autentica con una firma de la misma wallet, siguiendo el
-ejemplo de `~/Desktop/arbitrage`. No hay envío de respaldo al mempool público.
+bloque. No hay envío de respaldo al mempool público.
 El relay puede observar la transacción y no garantiza su inclusión ni su
 rentabilidad.
 
