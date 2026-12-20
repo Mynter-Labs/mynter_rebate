@@ -1,0 +1,12 @@
+{
+  "tasks": {
+    "start": "deno run --env-file=.env --allow-net --allow-write=.rebate-execution.lock --allow-env=NODE_ENV,WS_NO_BUFFER_UTIL,WS_NO_UTF_8_VALIDATE,RPC_URL,PRIVATE_KEY,PORT main.ts",
+    "test": "deno test --allow-net=127.0.0.1 --allow-env=NODE_ENV,WS_NO_BUFFER_UTIL,WS_NO_UTF_8_VALIDATE",
+    "check": "deno check main.ts main_test.ts rebate.ts execute.ts"
+  },
+  "imports": {
+    "@std/assert": "jsr:@std/assert@1",
+    "viem": "npm:viem@2.47.10",
+    "@uniswap/v4-sdk": "npm:@uniswap/v4-sdk@2.5.0"
+  }
+}
