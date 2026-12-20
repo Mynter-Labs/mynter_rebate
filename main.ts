@@ -23,6 +23,7 @@ async function getOpportunity(
       "STALE_BLOCK_OR_QUOTE",
       "INVALID_PRICE",
       "INVALID_TARGET",
+      "INVALID_MARKET_DATA",
     ];
     const message = error instanceof Error ? error.message : "";
     const code = knownCodes.includes(message)

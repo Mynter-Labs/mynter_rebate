@@ -25,10 +25,11 @@ export const POOL_MANAGER = "0x000000000004444c5dc75cB358380D2e3dE08A90";
 export const PERMIT2 = "0x000000000022d473030f116ddee9f6b43ac78ba3";
 
 const hookAbi = parseAbi([
+  "struct PoolMarketData { uint160 sqrtPriceX96; uint160 effectivePrice041X96; uint160 effectivePrice140X96; uint128 activeLiquidity; uint24 fee; int256 spread041Bps; int256 spread140Bps; }",
   "function token0() view returns (address)",
   "function token1() view returns (address)",
-  "function poolPrice() view returns (uint160)",
-  "function effectivePrice(bool zeroForOne, uint24 index) view returns (uint160)",
+  "function poolMarketData() view returns (uint160 hookPriceX96, PoolMarketData[] pools)",
+  "function estimateEquilibriumTarget(bool zeroForOne) view returns (uint160)",
 ]);
 
 export type Snapshot = {
@@ -38,6 +39,8 @@ export type Snapshot = {
   poolPrice: bigint;
   p0: bigint;
   p1: bigint;
+  targetZeroForOne: bigint;
+  targetOneForZero: bigint;
   forward: bigint;
   reverse: bigint;
   spread: bigint;
@@ -46,20 +49,18 @@ export type Snapshot = {
 
 export function spreadForPrices(
   poolPrice: bigint,
-  p0: bigint,
-  p1: bigint,
+  targetZeroForOne: bigint,
+  targetOneForZero: bigint,
 ): Pick<Snapshot, "forward" | "reverse" | "spread" | "zeroForOne"> {
-  if (poolPrice <= 0n || p0 <= 0n || p1 <= 0n) {
-    throw new Error("INVALID_PRICE");
+  if (poolPrice <= 0n) throw new Error("INVALID_PRICE");
+  if (targetZeroForOne <= 0n || targetOneForZero <= 0n) {
+    throw new Error("INVALID_TARGET");
   }
-  const target0 = p0 - (p0 >> 12n);
-  const target1 = p1 + (p1 >> 12n);
-  if (target0 <= 0n || target1 <= 0n) throw new Error("INVALID_TARGET");
-  const forward = target0 > poolPrice
-    ? (target0 - poolPrice) * 20_000n / poolPrice
+  const forward = targetZeroForOne > poolPrice
+    ? (targetZeroForOne - poolPrice) * 20_000n / poolPrice
     : 0n;
-  const reverse = poolPrice > target1
-    ? (poolPrice - target1) * 20_000n / target1
+  const reverse = poolPrice > targetOneForZero
+    ? (poolPrice - targetOneForZero) * 20_000n / targetOneForZero
     : 0n;
   const zeroForOne = forward >= reverse;
   return {
@@ -130,21 +131,41 @@ export async function readSnapshot(
   const blockNumber = block.number;
   await assertCode(client, POOL_KEY.hooks, blockNumber);
   const read = { address: POOL_KEY.hooks, abi: hookAbi, blockNumber } as const;
-  const [token0, token1, poolPrice, p0, p1] = await Promise.all([
+  const [
+    token0,
+    token1,
+    market,
+    targetZeroForOne,
+    targetOneForZero,
+  ] = await Promise.all([
     client.readContract({ ...read, functionName: "token0" }),
     client.readContract({ ...read, functionName: "token1" }),
-    client.readContract({ ...read, functionName: "poolPrice" }),
+    client.readContract({ ...read, functionName: "poolMarketData" }),
     client.readContract({
       ...read,
-      functionName: "effectivePrice",
-      args: [true, 0],
+      functionName: "estimateEquilibriumTarget",
+      args: [true],
     }),
     client.readContract({
       ...read,
-      functionName: "effectivePrice",
-      args: [false, 0],
+      functionName: "estimateEquilibriumTarget",
+      args: [false],
     }),
   ]);
+  const [poolPrice, pools] = market;
+  if (pools.length === 0) throw new Error("INVALID_MARKET_DATA");
+  let p0 = 0n;
+  let p1 = 0n;
+  for (const pool of pools) {
+    if (pool.effectivePrice041X96 <= 0n || pool.effectivePrice140X96 <= 0n) {
+      throw new Error("INVALID_MARKET_DATA");
+    }
+    if (pool.effectivePrice041X96 > p0) p0 = pool.effectivePrice041X96;
+    if (p1 === 0n || pool.effectivePrice140X96 < p1) {
+      p1 = pool.effectivePrice140X96;
+    }
+  }
+  if (p0 <= 0n || p1 <= 0n) throw new Error("INVALID_MARKET_DATA");
   if (
     token0.toLowerCase() !== POOL_KEY.currency0.toLowerCase() ||
     token1.toLowerCase() !== POOL_KEY.currency1.toLowerCase()
@@ -158,6 +179,8 @@ export async function readSnapshot(
     poolPrice,
     p0,
     p1,
-    ...spreadForPrices(poolPrice, p0, p1),
+    targetZeroForOne,
+    targetOneForZero,
+    ...spreadForPrices(poolPrice, targetZeroForOne, targetOneForZero),
   };
 }

@@ -5,6 +5,7 @@ import {
   parseAbi,
   parseAbiParameters,
 } from "viem";
+import type { PublicClient } from "viem";
 import {
   buildSwapData,
   estimatedProfit,
@@ -21,6 +22,7 @@ import {
   assertFreshBlock,
   PERMIT2,
   POOL_KEY,
+  readSnapshot,
   ROUTER,
   type Snapshot,
   spreadForPrices,
@@ -34,6 +36,8 @@ const snapshot: Snapshot = {
   poolPrice: 1_000_000n,
   p0: 1_001_000n,
   p1: 1_000_000n,
+  targetZeroForOne: 1_001_000n,
+  targetOneForZero: 1_000_000n,
   forward: 10n,
   reverse: 10n,
   spread: 10n,
@@ -230,17 +234,17 @@ Deno.test("reports RPC failures without leaking endpoint or credentials", async 
   assertEquals(JSON.stringify(data).includes("secret"), false);
 });
 
-Deno.test("calculates directional spread with integer targets and forward ties", () => {
+Deno.test("calculates directional spread from equilibrium targets", () => {
   assertEquals(spreadForPrices(1_000_000n, 1_001_000n, 1_000_000n), {
-    forward: 15n,
+    forward: 20n,
     reverse: 0n,
-    spread: 15n,
+    spread: 20n,
     zeroForOne: true,
   });
   assertEquals(spreadForPrices(1_000_000n, 1_000_000n, 999_000n), {
     forward: 0n,
-    reverse: 15n,
-    spread: 15n,
+    reverse: 20n,
+    spread: 20n,
     zeroForOne: false,
   });
   assertEquals(
@@ -248,6 +252,90 @@ Deno.test("calculates directional spread with integer targets and forward ties",
     true,
   );
   assertThrows(() => spreadForPrices(0n, 1n, 1n), Error, "INVALID_PRICE");
+  assertThrows(
+    () => spreadForPrices(1n, 0n, 1n),
+    Error,
+    "INVALID_TARGET",
+  );
+});
+
+Deno.test("reads market data and equilibrium targets at the snapshot block", async () => {
+  const reads: {
+    functionName: string;
+    args: readonly unknown[];
+    blockNumber?: bigint;
+  }[] = [];
+  const blockHash = `0x${"34".repeat(32)}` as const;
+  const client = {
+    getChainId: () => 1,
+    getBlock: () => ({
+      hash: blockHash,
+      timestamp: 1_800_000_000n,
+      number: 100n,
+    }),
+    getCode: () => "0x01",
+    readContract: (
+      { functionName, args = [], blockNumber }: {
+        functionName: string;
+        args?: readonly unknown[];
+        blockNumber?: bigint;
+      },
+    ) => {
+      reads.push({ functionName, args, blockNumber });
+      switch (functionName) {
+        case "token0":
+          return POOL_KEY.currency0;
+        case "token1":
+          return POOL_KEY.currency1;
+        case "poolMarketData":
+          return [
+            1_000_000n,
+            [
+              {
+                sqrtPriceX96: 1n,
+                effectivePrice041X96: 1_000_500n,
+                effectivePrice140X96: 999_500n,
+                activeLiquidity: 1n,
+                fee: 0n,
+                spread041Bps: 0n,
+                spread140Bps: 0n,
+              },
+              {
+                sqrtPriceX96: 2n,
+                effectivePrice041X96: 1_001_000n,
+                effectivePrice140X96: 999_000n,
+                activeLiquidity: 0n,
+                fee: 0n,
+                spread041Bps: 0n,
+                spread140Bps: 0n,
+              },
+            ],
+          ];
+        case "estimateEquilibriumTarget":
+          return args[0] === true ? 1_002_000n : 999_000n;
+        default:
+          throw new Error(`Unexpected read: ${functionName}`);
+      }
+    },
+  } as unknown as PublicClient;
+
+  const result = await readSnapshot(client, 1_800_000_010n);
+  assertEquals(result.targetZeroForOne, 1_002_000n);
+  assertEquals(result.targetOneForZero, 999_000n);
+  assertEquals(result.p0, 1_001_000n);
+  assertEquals(result.p1, 999_000n);
+  assertEquals(result.forward, 40n);
+  assertEquals(result.reverse, 20n);
+  assertEquals(
+    reads.filter((read) => read.functionName === "estimateEquilibriumTarget")
+      .map((read) => read.args),
+    [[true], [false]],
+  );
+  assertEquals(
+    reads.some((read) => read.functionName === "poolMarketData"),
+    true,
+  );
+  assertEquals(reads.every((read) => read.blockNumber === 100n), true);
 });
 
 Deno.test("the configured pool key hashes to the published pool ID", () => {

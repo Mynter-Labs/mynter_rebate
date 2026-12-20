@@ -57,10 +57,15 @@ Ctrl+C. El programa imprime hashes de transacción, no la clave ni la URL.
 
 ## Funcionamiento
 
-El monitor consulta el Hook cada 10 segundos con lecturas en un mismo bloque. Un
-spread de al menos 10 bps es una señal, no un beneficio. Se elige la dirección
-mayor, forward en empate, y se cotiza exactamente 1 wei de ETH o 1 unidad base
-de USDC. Si la cotización o el mínimo de salida son cero, no se envía nada.
+El monitor consulta el Hook cada 10 segundos con lecturas en un mismo bloque.
+Usa `poolMarketData()` para seleccionar el mayor precio efectivo 0→1 y el menor
+precio efectivo 1→0, y compara `hookPriceX96` con
+`estimateEquilibriumTarget(true/false)` para obtener el spread. Estos precios
+también alimentan la estimación de rentabilidad; la selección no filtra pools
+por liquidez activa. Un spread de al menos 10 bps es una señal, no un beneficio.
+Se elige la dirección mayor, forward en empate, y se cotiza exactamente 1 wei de
+ETH o 1 unidad base de USDC. Si la cotización o el mínimo de salida son cero, no
+se envía nada.
 
 La configuración integrada usa 50 bps de slippage máximo, un límite de 0,001 ETH
 de gas por intento incluyendo aprobaciones, beneficio neto estimado mayor que
